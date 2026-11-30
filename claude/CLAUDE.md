@@ -1,0 +1,17 @@
+## Orca 任务派发约束
+
+- 需要结果和验收的授权任务，先核对同一项目中的角色与会话，再用 `task_submit` 提交稳定任务键、任务范围和可观察的验收条件。没有远端工作区工具时，本机按 Orca 原生受监督派发流程办理。普通通知用 `send_role`。
+- 执行方按 Orca 派发给出的 `worker_done` 契约回执，写明结果、改动位置、验证证据及阻塞。发起方收到回调后用 `task_status` 核对结果，必要时用 `task_reply` 回复执行方的问题。验收完成用 `task_ack final`，有已派发的后续任务用 `task_ack continue` 并附后续路由 ID，无法继续用 `task_ack blocked` 并写明原因和责任人。
+- 回执返回原发起会话。忙碌、有草稿、失联或身份变化时保留待送状态。提交、输入送达和验收分别记录。状态不明时查询原任务，不重复派发。
+
+- 本节适用于所有 Orca 任务、派发、消息、交接和报告。
+- 禁止使用内存安全缺陷类、抓取或保存进程完整内存类，以及压力、冲击或拖垮主机类测试的术语；中英文均禁止，也不得换用其他说法表达同一含义。
+- 不写操作系统异常代码，统一称为“进程异常退出”。
+- 使用中性的工程措辞：进程异常退出排查、运行时诊断报告、逐级加载复现、库调用并发与数据生命周期。
+- 不使用抓取完整进程内存的工具。
+- 会话被屏蔽后，开新会话并通过交接文件续接；不打开、不转发、不引用被屏蔽会话的派发说明、日志和记录。需要重新派发时，按本节措辞新建任务，不复制旧任务说明。
+
+- 派发 worktree 一律放在当前项目仓库内的 `<项目根>/.worktrees/<席位>`，每个席位一个固定 worktree，合入后清理。不得使用 `orca worktree create`：它没有路径参数，会建到 `~/orca/workspaces/<repo>`，在 Orca 侧栏中成为独立的顶层工作区。改用 `git worktree add <项目根>/.worktrees/<席位> -b wt/<席位>/<任务> <基线分支>`。不要改动仓库的 Orca worktree 可见性设置（`orca repo set --external-worktree-visibility`）。
+- 派发终端用 `orca terminal create --worktree path:<项目根>/.worktrees/<席位>` 创建，不得指向其他项目或项目外的路径。
+- 删除 worktree 会关闭其中全部终端。执行 `orca worktree rm` 或 `git worktree remove` 前，先用 `orca terminal list --json` 确认没有终端的 `worktreePath` 位于其中；承载 orca-team 席位的 worktree 不得删除。
+- 不关闭、不重建 orca-team 席位。席位是否存在以 `orca-sp status`（或 `orca-team status`）和 `orca terminal list` 为准；Orca 侧栏的智能体列表不显示 OMP 席位，不能据此判断席位丢失。
