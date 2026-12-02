@@ -11,8 +11,8 @@
 - 不使用抓取完整进程内存的工具。
 - 会话被屏蔽后，开新会话并通过交接文件续接；不打开、不转发、不引用被屏蔽会话的派发说明、日志和记录。需要重新派发时，按本节措辞新建任务，不复制旧任务说明。
 
-- 派发 worktree 一律放在当前项目仓库内的 `<项目根>/.worktrees/<席位>`，每个席位一个固定 worktree，合入后清理。不得使用 `orca worktree create`：它没有路径参数，会建到 `~/orca/workspaces/<repo>`，在 Orca 侧栏中成为独立的顶层工作区。改用 `git worktree add <项目根>/.worktrees/<席位> -b wt/<席位>/<任务> <基线分支>`。不要改动仓库的 Orca worktree 可见性设置（`orca repo set --external-worktree-visibility`）。
-- 派发终端用 `orca terminal create --worktree path:<项目根>/.worktrees/<席位>` 创建，不得指向其他项目或项目外的路径。
+- 席位终端默认建在发起派发的当前 Orca worktree。原生受监督派发使用 `orca orchestration worker-start --worktree current`；单独创建终端时使用 `orca terminal create --worktree path:<当前工作树绝对路径>`。新增席位本身不需要新建 Git worktree。
+- 仅在需要代码隔离时，才在 `<项目根>/.worktrees/<席位>` 创建或复用专用 Git worktree。创建时使用 `git worktree add <项目根>/.worktrees/<席位> -b wt/<席位>/<任务> <基线分支>`；席位终端仍归属发起方 worktree，在终端内切换到隔离目录执行任务。不要使用 `orca worktree create`，不要改动仓库的 Orca worktree 可见性设置。
 - 删除 worktree 会关闭其中全部终端。执行 `orca worktree rm` 或 `git worktree remove` 前，先用 `orca terminal list --json` 确认没有终端的 `worktreePath` 位于其中；承载 orca-team 席位的 worktree 不得删除。
 - 不关闭、不重建 orca-team 席位。席位是否存在以 `orca-sp status`（或 `orca-team status`）和 `orca terminal list` 为准；Orca 侧栏的智能体列表不显示 OMP 席位，不能据此判断席位丢失。
 
