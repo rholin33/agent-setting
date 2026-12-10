@@ -48,6 +48,8 @@ final class BarController: NSObject, NSMenuDelegate {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     var status: Status?
     var accounts: [Account] = []
+    // 读不到账号列表的原因（多为 Cockpit 未启动）；菜单里要说明，不能只显示空列表
+    var accountsError: String? = nil
     var localSince: Double? = nil
 
     override init() {
@@ -100,9 +102,17 @@ final class BarController: NSObject, NSMenuDelegate {
 
     func refreshAccounts() {
         DispatchQueue.global().async {
-            let (ok, data, _) = runScript(["accounts", "--json"])
+            let (ok, data, message) = runScript(["accounts", "--json"])
             let list = ok ? try? JSONDecoder().decode([Account].self, from: data) : nil
-            DispatchQueue.main.async { if let list = list { self.accounts = list } }
+            DispatchQueue.main.async {
+                if let list = list {
+                    self.accounts = list
+                    self.accountsError = nil
+                } else {
+                    self.accounts = []
+                    self.accountsError = ok ? "账号列表格式无法解析" : (message.isEmpty ? "读取失败，详见日志" : message)
+                }
+            }
         }
     }
 
@@ -138,13 +148,15 @@ final class BarController: NSObject, NSMenuDelegate {
         for name in showPending ? (status?.pending ?? []) : [] { menu.addItem(disabled("  待恢复：\(name)")) }
         menu.addItem(.separator())
         menu.addItem(disabled(busy ? "切换进行中…" : "切换到："))
+        if let error = accountsError { menu.addItem(disabled("  无法读取账号：\(error)")) }
         for account in accounts {
             let tier = account.tier.map { " · \($0)" } ?? ""
             let entry = NSMenuItem(title: account.email + tier, action: #selector(switchTo(_:)), keyEquivalent: "")
             entry.target = self
             entry.representedObject = account
             entry.state = account.current ? .on : .off
-            entry.isEnabled = !busy && status?.phase != "failed" && !account.current && account.disabled != true
+            // 有未恢复的记录也允许切号：未恢复的会并入本次一起拉起
+            entry.isEnabled = !busy && !account.current && account.disabled != true
             menu.addItem(entry)
         }
         menu.addItem(.separator())
@@ -181,7 +193,8 @@ final class BarController: NSObject, NSMenuDelegate {
 
     @objc func switchTo(_ sender: NSMenuItem) {
         guard let account = sender.representedObject as? Account else { return }
-        let text = "会立即停止所有 agy（正在进行的这一轮会中断，会话保留），让 Cockpit 切号，再在原窗格续上原会话并核对账号。"
+        let leftover = status?.phase == "failed" ? "上次未恢复的会话也会一并拉起。" : ""
+        let text = "会立即停止所有 agy（正在进行的这一轮会中断，会话保留），让 Cockpit 切号，再在原窗格续上原会话并核对账号。\(leftover)"
         if confirm("切换到 \(account.email)？", text) { launch(["switch", account.id], failureTitle: "切换未完成", preparing: "准备切换到 \(account.email)") }
     }
 

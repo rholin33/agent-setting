@@ -274,7 +274,7 @@ Antigravity account without letting a running `agy` write the old refresh token 
 to the keychain: it stops every local `agy` first, asks Cockpit to switch over its
 local WebSocket (`request.switch_account`, credentials only), then resumes each
 session in its original conversation and verifies it. Helper modules live beside it
-(`agy_switch_core.py`, `agy_state.py`, `agy_procs.py`, `cockpit_ws.py`, `agy_switch_bar.swift`). It is
+(`agy_switch_core.py`, `agy_state.py`, `agy_procs.py`, `agy_orca_presence.py`, `cockpit_ws.py`, `agy_switch_bar.swift`). It is
 synced with the Codex skill (common scope); the Claude, Pi and OMP copies of this
 skill use that path.
 
@@ -302,6 +302,12 @@ skill use that path.
   name because agy sets no title. A retry falls back to
   `orca-sp|orca-team --group SEAT --no-pick --no-repair` (no `start`, so no CLI update
   check), which takes the project lock and can take about 100 s.
+  Every restored seat must reappear in the Orca worktree agent list (user
+  requirement); Orca lists agy only from its hooks, which fire per turn, so after the
+  binding check a seat that was working when stopped gets `继续` (resumes the
+  interrupted turn), and an idle seat gets its own PreInvocation + Stop hook replayed
+  with that agy process's Orca environment (shows as done; nothing is written to the
+  conversation). Seats still missing are logged and notified.
   A seat counts as restored only when `status` shows `conversation bound`, a new
   process holds the recorded conversation ID, and its log shows the target account.
   Terminal.app tabs are reopened with their conversation; other hosts (for
@@ -310,7 +316,10 @@ skill use that path.
 - State stays local in `~/.local/share/agy-account-sync/`; never export it.
   `run.json` exists only while a switch is unfinished and is deleted once every
   session is verified; unfinished records stay until `resume` succeeds (also retried
-  by `tick`) or the user runs `abandon`. `status.json` is overwritten in place;
+  by `tick`), the user runs `abandon`, or the next menu-bar switch adopts the
+  unrestored items and resumes them on the new account (the menu never blocks
+  switching on a stale record). `accounts` failures (Cockpit not running) are shown
+  in the menu and not logged, so the minute-by-minute poll cannot flood `sync.log`. `status.json` is overwritten in place;
   `sync.log` rotates at 512 KB into a single `sync.log.1`. The generated plists
   contain absolute paths and are never synchronized.
 - Sync and install never stop or restart agents. Use `status`, `drill SEAT`

@@ -184,7 +184,12 @@ def main():
         if args.command == "status":
             return status(args.json)
         if args.command == "accounts":
-            return accounts()
+            try:
+                return accounts()
+            except cockpit.CockpitError as error:
+                # 菜单栏每分钟拉一次；Cockpit 未启动时只回报给菜单栏，不写日志，免得刷掉有用的记录
+                print(error, file=sys.stderr)
+                return 1
         if args.command == "tick":
             code = core.tick()
             core.confirm_binding()

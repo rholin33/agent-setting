@@ -11,6 +11,7 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+import agy_orca_presence as presence
 import agy_procs as procs
 import cockpit_ws as cockpit
 from agy_state import (MANAGED_KINDS, STATE_DIR, Busy, clear_run, label, load_run, locked, log, mask, notify,
@@ -55,8 +56,12 @@ def snapshot(mode, target, only_stale=False, seat=None):
 def _stop_when_idle(item, wait_idle):
     if not procs.alive(item["pid"]):
         return True
+    # 记下停之前是否在干活：恢复后要发“继续”续上被打断的一轮（见 agy_orca_presence）
+    item["busy"] = not procs.idle(item)
+    if wait_idle and item["busy"]:
+        return False
     # 一律 SIGTERM：与切号路径一致，演练才有代表性
-    return (not wait_idle or procs.idle(item)) and procs.stop(item, graceful=False)
+    return procs.stop(item, graceful=False)
 
 
 def drain(run, seconds, wait_idle, manual=()):
@@ -185,8 +190,11 @@ def _verify(items, target, run):
     save_run(run)
 
 
-def restore(run, target):
-    """恢复所有未恢复的条目；全部通过就删除记录，否则保留供补做。"""
+def restore(run, target, started=None):
+    """恢复所有未恢复的条目；全部通过就删除记录，否则保留供补做。
+
+    started：计时起点；补做旧记录时传本次开始时间，否则用时会从当初切号算起。
+    """
     run["phase"] = "restoring"
     for _ in range(ATTEMPTS_PER_PASS):
         todo = [i for i in run["items"] if i["state"] != "restored" and i["attempts"] < MAX_TOTAL_ATTEMPTS]
@@ -210,7 +218,7 @@ def restore(run, target):
     failed = [i for i in run["items"] if i["state"] != "restored"]
     if not failed:
         clear_run()
-        took = int(time.time() - run["created"])
+        took = int(time.time() - (started or run["created"]))
         log(f"完成：{len(run['items'])} 个 agy 已在原会话恢复，账号 {mask(target)}，耗时 {took}s")
         set_status("idle", f"{len(run['items'])} 个 agy 已恢复，用时 {took // 60} 分 {took % 60} 秒")
         notify("agy 已恢复", f"{len(run['items'])} 个会话，账号 {mask(target)}，用时 {took}s")
@@ -246,6 +254,13 @@ def confirm_binding():
     done = [i for i in done if i not in items]
     for item in done:
         procs.show_role_title(item)
+    # 用户要求所有席位都显示在 worktree 里；停掉后 Orca 条目会消失，要补回来
+    hidden = presence.show_in_worktree(done, log)
+    if hidden:
+        log(f"Orca worktree 列表里仍看不到：{'，'.join(hidden)}")
+        notify("worktree 里缺少席位", "，".join(hidden))
+    else:
+        log("恢复的席位都已出现在 Orca worktree 列表里")
     if not items:
         log("Orca 已登记全部恢复的席位（conversation bound）")
         return True
@@ -255,17 +270,27 @@ def confirm_binding():
     return False
 
 
+def _adopt(run, old):
+    """上次没恢复完的条目并入本次切号，一起按新账号拉起；否则菜单栏会一直卡在“未完全恢复”，无法切号。"""
+    for item in (old or {}).get("items", []):
+        if item["state"] == "restored" or any(_matches(item, i) for i in run["items"]):
+            continue
+        run["items"].append(dict(item, state="stopped", attempts=0, error=None))
+        log(f"并入上次未恢复的 {label(item)}")
+    save_run(run)
+
+
 def planned_switch(account_id):
-    """菜单栏一键切号：等空闲停全部 agy → Cockpit 切号 → 原会话拉起 → 核对。"""
+    """菜单栏一键切号：停全部 agy → Cockpit 切号 → 原会话拉起 → 核对；上次未恢复的一并拉起。"""
     with locked(block=False):
-        if load_run():
-            raise Busy("还有未完成的恢复，请先恢复或放弃")
+        leftover = load_run()
         set_status("draining", "准备中：读取账号与会话")
         target = next((a["email"] for a in cockpit.accounts() if a["id"] == account_id), None)
         if not target:
             set_status("idle")
             raise cockpit.CockpitError("Cockpit 里找不到该账号")
         run, manual = snapshot("planned", target)
+        _adopt(run, leftover)
         # 用户决定（2026-11-28）：切号不等空闲，直接停；会话在原窗格续上即可
         if not drain(run, REACTIVE_DRAIN_SECONDS, False, manual):
             log("撤回：有 agy 结束不掉，按原账号恢复已停止的 agy")
@@ -308,8 +333,10 @@ def tick():
                     log(f"补做未完成的恢复（{run['mode']}，阶段 {run['phase']}）")
                     stop_background()
                     ensure_keychain(target)
-                    restore(run, target)
-                return 0
+                    restore(run, target, time.time())
+                if load_run():
+                    return 0
+                # 旧记录补完后继续检查：Cockpit 可能已切号，其余席位仍是旧账号
             found = procs.discover()
             stale = [p for p in found if p["kind"] != "background" and p["email"] and p["email"] != target]
             if stale:
@@ -332,7 +359,7 @@ def resume():
         target, _ = cockpit.cockpit_email()
         stop_background()
         ensure_keychain(target)
-        return restore(run, target)
+        return restore(run, target, time.time())
 
 
 def drill(seat, stop_only=False):
