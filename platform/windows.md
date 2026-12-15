@@ -21,3 +21,8 @@
 - 含空格路径一律加引号，路径拼接优先 `Join-Path`；禁止在 `pwsh` 中混入 Git Bash `/c/...` 或未转换的 WSL 路径。
 - 不需要变量展开的字面量优先单引号 `'...'`，避免 `$`、`` ` ``、`"` 被误展开；向外部命令传递含 JSON 或复杂符号的参数时，优先经由变量、标准输入或临时文件传递，不做多层引号转义。
 - 涉及中文或 UTF-8 配置文件读写与 HTTP 请求时显式指定 UTF-8（如 `-Encoding utf8` 或 `[Text.UTF8Encoding]::new($false)`），避免控制台默认代码页乱码。
+
+### 4. 命令入口、文件锁与跨平台行尾
+- Python 入口默认使用 `python`（避免 `python3` 误触 Microsoft Store 占位别名）；不默认假设宿主机已安装 `rg`、`sed`、`awk`、`grep` 等 Unix 工具，优先使用原生 `pwsh` Cmdlet、`git grep` 或 `python`。
+- Windows 下被打开句柄占用的文件或目录（如浏览器 profile、SQLite、日志文件、活动工作目录）无法直接删除或覆盖；清理、移动或替换前须先关闭本轮打开的文件句柄与自启进程。
+- 生成面向 Linux/容器执行的脚本与配置（如 `.sh`、Docker 入口脚本）时显式保持 LF 行尾，避免 Windows CRLF 导致 `bad interpreter` 执行失败。

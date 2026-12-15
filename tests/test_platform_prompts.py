@@ -22,15 +22,27 @@ class PlatformPromptOverlayTests(unittest.TestCase):
         macos_overlay = (ROOT / "platform" / "macos.md").read_text(encoding="utf-8")
         self.assertIn("Windows PowerShell 7", windows_overlay)
         self.assertNotIn("Windows PowerShell 7", macos_overlay)
+        self.assertIn("macOS Shell 与工具链规范", macos_overlay)
+        self.assertNotIn("macOS Shell 与工具链规范", windows_overlay)
         for rel in (
             "agy/GEMINI.md",
             "claude/CLAUDE.md",
             "codex/AGENTS.orca.md",
             "pi/AGENTS.md",
         ):
-            content = (ROOT / rel).read_text(encoding="utf-8")
+            raw = (ROOT / rel).read_bytes()
+            content = raw.decode("utf-8")
             self.assertNotIn("Windows PowerShell 7", content, rel)
+            self.assertNotIn("macOS Shell 与工具链规范", content, rel)
             self.assertNotIn(sync.PLATFORM_OVERLAY_BEGIN, content, rel)
+
+            win_text = sync.render_prompt_for_platform(raw, ROOT, platform_name="win32").decode("utf-8")
+            self.assertIn("Windows PowerShell 7", win_text, rel)
+            self.assertNotIn("macOS Shell 与工具链规范", win_text, rel)
+
+            mac_text = sync.render_prompt_for_platform(raw, ROOT, platform_name="darwin").decode("utf-8")
+            self.assertIn("macOS Shell 与工具链规范", mac_text, rel)
+            self.assertNotIn("Windows PowerShell 7", mac_text, rel)
 
     def test_render_and_strip_by_platform_and_roundtrip(self):
         with tempfile.TemporaryDirectory() as directory:
