@@ -115,6 +115,8 @@ def collect_configuration(destination: Path) -> dict[Path, bytes]:
             for key in ('workspace', 'project', 'projectPath', 'state', 'sessions'):
                 config.pop(key, None)
             content = (json.dumps(config, indent=2, ensure_ascii=False) + '\n').encode('utf-8')
+        elif sync.is_global_prompt_path(relative):
+            content = sync.strip_platform_overlay_bytes(source.read_bytes())
         else:
             content = source.read_bytes()
         if sync.codex_agents_variant_target(relative) is not None and agents_export_would_clobber(relative, content, destination):

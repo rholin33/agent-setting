@@ -49,6 +49,109 @@ def codex_agents_variant_relative(target: str) -> Path:
     if target not in CODEX_AGENTS_VARIANTS:
         raise ValueError(f"unknown AGENTS.md variant target: {target}")
     return CODEX_CONFIG_DIR / f"AGENTS.{target}.md"
+
+
+PLATFORM_CONFIG_DIR = Path("platform")
+PLATFORM_OVERLAY_FILES = {
+    "windows": PLATFORM_CONFIG_DIR / "windows.md",
+    "macos": PLATFORM_CONFIG_DIR / "macos.md",
+}
+PLATFORM_OVERLAY_BEGIN = "<!-- agent-setting:platform:begin -->"
+PLATFORM_OVERLAY_END = "<!-- agent-setting:platform:end -->"
+
+
+def current_platform_key(platform_name: str | None = None) -> str | None:
+    name = sys.platform if platform_name is None else platform_name
+    if name == "win32":
+        return "windows"
+    if name == "darwin":
+        return "macos"
+    return None
+
+
+def is_global_prompt_path(relative_path: Path) -> bool:
+    if codex_agents_variant_target(relative_path) is not None:
+        return True
+    return relative_path in {
+        PI_CONFIG_DIR / "AGENTS.md",
+        CLAUDE_CONFIG_DIR / "CLAUDE.md",
+        AGY_CONFIG_DIR / "GEMINI.md",
+    }
+
+
+def strip_platform_overlay_text(text: str) -> str:
+    pattern = (
+        r"[ \t]*\n*"
+        + re.escape(PLATFORM_OVERLAY_BEGIN)
+        + r".*?"
+        + re.escape(PLATFORM_OVERLAY_END)
+        + r"[ \t]*\n*"
+    )
+
+    def _replace(match: re.Match[str]) -> str:
+        start, end = match.span()
+        if start == 0 or end == len(text):
+            return "\n" if start > 0 else ""
+        return "\n\n"
+
+    stripped = re.sub(pattern, _replace, text, flags=re.S)
+    if stripped and not stripped.endswith("\n"):
+        stripped += "\n"
+    return stripped
+
+
+def strip_platform_overlay_bytes(content: bytes) -> bytes:
+    if PLATFORM_OVERLAY_BEGIN.encode("utf-8") not in content:
+        return content
+    use_crlf = b"\r\n" in content
+    text = content.decode("utf-8-sig").replace("\r\n", "\n")
+    stripped = strip_platform_overlay_text(text)
+    if use_crlf:
+        stripped = stripped.replace("\n", "\r\n")
+    return stripped.encode("utf-8")
+
+
+def read_platform_overlay(repo_root: Path, platform_name: str | None = None) -> str | None:
+    key = current_platform_key(platform_name)
+    if key is None:
+        return None
+    overlay_path = repo_root / PLATFORM_OVERLAY_FILES[key]
+    if not overlay_path.is_file():
+        return None
+    text = overlay_path.read_text(encoding="utf-8-sig").replace("\r\n", "\n")
+    if not re.sub(r"<!--.*?-->", "", text, flags=re.S).strip():
+        return None
+    return text.strip()
+
+
+def render_prompt_for_platform(common_bytes: bytes, repo_root: Path, platform_name: str | None = None) -> bytes:
+    overlay = read_platform_overlay(repo_root, platform_name)
+    has_marker = PLATFORM_OVERLAY_BEGIN.encode("utf-8") in common_bytes
+    if overlay is None and not has_marker:
+        return common_bytes
+    use_crlf = b"\r\n" in common_bytes
+    text = common_bytes.decode("utf-8-sig").replace("\r\n", "\n")
+    base = strip_platform_overlay_text(text).rstrip("\n")
+    if overlay is None:
+        rendered = (base + "\n") if base else ""
+    else:
+        block = f"{PLATFORM_OVERLAY_BEGIN}\n{overlay}\n{PLATFORM_OVERLAY_END}\n"
+        rendered = f"{base}\n\n{block}" if base else block
+    if use_crlf:
+        rendered = rendered.replace("\n", "\r\n")
+    return rendered.encode("utf-8")
+
+
+def effective_remote_bytes(
+    relative_path: Path,
+    source_path: Path,
+    repo_root: Path,
+    platform_name: str | None = None,
+) -> bytes:
+    raw = source_path.read_bytes()
+    if is_global_prompt_path(relative_path):
+        return render_prompt_for_platform(raw, repo_root, platform_name)
+    return raw
 INCLUDE_UNTRACKED = False
 ORCA_HOME = Path(os.environ.get("ORCA_TEAM_HOME", str(Path.home() / ".orca/roles/ccb-team"))).expanduser()
 ORCA_PACKAGE_DIRECTORIES = {"roles"}
@@ -422,8 +525,14 @@ def copy_remote_to_local(relative_path: Path, remote_path: Path) -> None:
     local_path = get_local_managed_path(relative_path)
     if local_path.is_symlink() or any(parent.is_symlink() for parent in local_path.parents):
         raise ValueError(f"local managed path contains a symlink: {local_path}")
-    validate_managed_content(relative_path, remote_path.read_bytes())
-    copy_with_parents(remote_path, local_path)
+    raw = remote_path.read_bytes()
+    content = render_prompt_for_platform(raw, REMOTE_REPO) if is_global_prompt_path(relative_path) else raw
+    validate_managed_content(relative_path, content)
+    if content == raw:
+        copy_with_parents(remote_path, local_path)
+    else:
+        ensure_directory(local_path.parent)
+        local_path.write_bytes(content)
     if is_ccb_config_path(relative_path):
         local_path.chmod(0o600)
 
@@ -475,6 +584,10 @@ def hash_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def hash_bytes(content: bytes) -> str:
+    return hashlib.sha256(content).hexdigest()
+
+
 def is_text_file(path: Path) -> bool:
     if path.suffix.lower() in TEXT_EXTENSIONS:
         return True
@@ -489,6 +602,13 @@ def copy_remote_snapshot(destination_root: Path) -> None:
     for remote_file in get_managed_remote_files():
         relative_path = get_relative_path(REMOTE_REPO, remote_file)
         copy_with_parents(remote_file, destination_root / relative_path)
+    for overlay_relative in PLATFORM_OVERLAY_FILES.values():
+        overlay_source = REMOTE_REPO / overlay_relative
+        overlay_dest = destination_root / overlay_relative
+        if overlay_source.is_file() and not overlay_source.is_symlink():
+            copy_with_parents(overlay_source, overlay_dest)
+        elif overlay_dest.is_file():
+            overlay_dest.unlink()
 
 
 def normalize_remote_url(url: str) -> str:
@@ -543,6 +663,10 @@ def validate_remote_layout() -> None:
         raise RuntimeError("remote pi/skills has no SKILL.md")
 
     load_pi_settings(REMOTE_REPO / PI_CONFIG_DIR / "settings.json")
+    for overlay_relative in PLATFORM_OVERLAY_FILES.values():
+        overlay_path = REMOTE_REPO / overlay_relative
+        if overlay_path.is_file():
+            overlay_path.read_text(encoding="utf-8-sig")
     for remote_file in get_managed_remote_files():
         relative_path = get_relative_path(REMOTE_REPO, remote_file)
         validate_managed_content(relative_path, remote_file.read_bytes())
@@ -731,6 +855,9 @@ def merge_text_file(
     base_path: Path,
     remote_path: Path,
     backup_directory: Path,
+    *,
+    base_bytes: bytes | None = None,
+    remote_bytes: bytes | None = None,
 ) -> bool:
     ensure_directory(MERGE_ROOT)
     with tempfile.TemporaryDirectory(dir=MERGE_ROOT) as work_directory:
@@ -738,8 +865,9 @@ def merge_text_file(
         ours = work_path / "ours"
         base = work_path / "base"
         theirs = work_path / "theirs"
-        for source, destination in ((local_path, ours), (base_path, base), (remote_path, theirs)):
-            destination.write_bytes(source.read_bytes().replace(b"\r\n", b"\n"))
+        ours.write_bytes(local_path.read_bytes().replace(b"\r\n", b"\n"))
+        base.write_bytes((base_path.read_bytes() if base_bytes is None else base_bytes).replace(b"\r\n", b"\n"))
+        theirs.write_bytes((remote_path.read_bytes() if remote_bytes is None else remote_bytes).replace(b"\r\n", b"\n"))
 
         result = subprocess.run(
             ["git", "merge-file", str(ours), str(base), str(theirs)],
@@ -751,14 +879,24 @@ def merge_text_file(
             check=False,
         )
         if result.returncode != 0:
-            copy_with_parents(remote_path, backup_directory / f"{relative_path}.remote")
+            if remote_bytes is None:
+                copy_with_parents(remote_path, backup_directory / f"{relative_path}.remote")
+            else:
+                remote_backup = backup_directory / f"{relative_path}.remote"
+                ensure_directory(remote_backup.parent)
+                remote_backup.write_bytes(remote_bytes)
             write_log(f"merge conflict kept local file: {relative_path}")
             return False
 
         try:
             validate_managed_content(relative_path, ours.read_bytes())
         except (ValueError, SyntaxError, UnicodeError):
-            copy_with_parents(remote_path, backup_directory / f"{relative_path}.remote")
+            if remote_bytes is None:
+                copy_with_parents(remote_path, backup_directory / f"{relative_path}.remote")
+            else:
+                remote_backup = backup_directory / f"{relative_path}.remote"
+                ensure_directory(remote_backup.parent)
+                remote_backup.write_bytes(remote_bytes)
             write_log(f"invalid merge kept local file: {relative_path}")
             return False
 
@@ -1039,8 +1177,16 @@ def merge_managed_files() -> None:
             continue
 
         local_hash = hash_file(local_path)
-        remote_hash = hash_file(remote_file)
-        base_hash = hash_file(base_path)
+        if is_global_prompt_path(relative_path):
+            remote_bytes = effective_remote_bytes(relative_path, remote_file, REMOTE_REPO)
+            base_bytes = effective_remote_bytes(relative_path, base_path, LAST_REMOTE)
+            remote_hash = hash_bytes(remote_bytes)
+            base_hash = hash_bytes(base_bytes)
+        else:
+            remote_bytes = None
+            base_bytes = None
+            remote_hash = hash_file(remote_file)
+            base_hash = hash_file(base_path)
 
         if local_hash == remote_hash:
             continue
@@ -1056,7 +1202,15 @@ def merge_managed_files() -> None:
             continue
 
         if is_text_file(local_path) and is_text_file(base_path) and is_text_file(remote_file):
-            if merge_text_file(relative_path, local_path, base_path, remote_file, backup_directory):
+            if merge_text_file(
+                relative_path,
+                local_path,
+                base_path,
+                remote_file,
+                backup_directory,
+                base_bytes=base_bytes,
+                remote_bytes=remote_bytes,
+            ):
                 changed_count += 1
             else:
                 conflicts.append(str(relative_path))
@@ -1091,7 +1245,12 @@ def force_sync_managed_files() -> None:
             changed_count += apply_agy_settings(local_path, remote_file, backup_directory)
             continue
 
-        if local_path.is_file() and hash_file(local_path) == hash_file(remote_file):
+        remote_hash = (
+            hash_bytes(effective_remote_bytes(relative_path, remote_file, REMOTE_REPO))
+            if is_global_prompt_path(relative_path)
+            else hash_file(remote_file)
+        )
+        if local_path.is_file() and hash_file(local_path) == remote_hash:
             if is_ccb_config_path(relative_path) and local_path.stat().st_mode & 0o777 != 0o600:
                 local_path.chmod(0o600)
                 changed_count += 1

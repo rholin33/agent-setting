@@ -28,16 +28,17 @@ def install_orca_rules(root, sync):
     homes = [(sync.CODEX_HOME, 'codex', 'AGENTS.md', 'skills'),
              (sync.PI_HOME, 'pi', 'AGENTS.md', 'skills'),
              (omp, 'pi', 'AGENTS.md', 'skills'),
-             (sync.CLAUDE_HOME, 'claude', None, 'skills'),
+             (sync.CLAUDE_HOME, 'claude', 'CLAUDE.md', 'skills'),
              (sync.AGY_HOME, 'agy', 'GEMINI.md', 'config/skills')]
     pending = {}
     for home, source, rule_name, skills_sub in homes:
         if rule_name:
             target = home / rule_name
-            text = target.read_text(encoding='utf-8-sig') if target.exists() else ''
+            raw_text = target.read_text(encoding='utf-8-sig') if target.exists() else ''
+            text = sync.strip_platform_overlay_text(raw_text.replace('\r\n', '\n'))
             pattern = r'^' + re.escape(RULE_HEADING) + r'\n.*?(?=^#{1,2} |\Z)'
             updated = re.sub(pattern, lambda _: section + '\n', text, flags=re.M | re.S) if RULE_HEADING in text else section + '\n' + text
-            pending[target] = updated.encode('utf-8')
+            pending[target] = sync.render_prompt_for_platform(updated.encode('utf-8'), root)
         skill = root / source / 'skills/agent-setting-sync/SKILL.md'
         if not skill.is_file():
             skill = root / 'codex/skills/agent-setting-sync/SKILL.md'
