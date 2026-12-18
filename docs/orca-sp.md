@@ -41,8 +41,8 @@ orca-sp start --group api_audit --no-pick
 orca-sp remote --remote claude:archi --environment <paired-name>
 ```
 
-Thinking is selected by master for task complexity. A new seat uses the current
-OMP default model. `--role` is optional free-form responsibility text, defaulting
+Thinking is selected by master for task complexity. A new seat uses local agy and its
+current default model, not OMP. `--role` is optional free-form responsibility text, defaulting
 to the seat name; the helper does not load a full-team role package. The SP master
 also uses its own prompt without the CCB maintainer skills overlay.
 
