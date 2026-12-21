@@ -27,7 +27,18 @@ class EntrypointTests(unittest.TestCase):
         self.assertIn('An explicit target push request authorizes the publication workflow', skill)
         normalized = ' '.join(skill.split())
         self.assertIn('Confirmation to merge alone does not authorize pushing', normalized)
-        self.assertIn('Do NOT apply remote files to the live', normalized)
+        self.assertIn('Read [publication](references/publication.md)', normalized)
+        publication = ROOT / 'codex/skills/agent-setting-sync/references/publication.md'
+        self.assertIn('Do NOT apply remote files to the live', ' '.join(publication.read_text(encoding='utf-8').split()))
+
+    def test_skill_references_ship_for_every_host(self):
+        for provider in ('codex', 'pi', 'claude', 'agy'):
+            skill = ROOT / provider / 'skills/agent-setting-sync'
+            entry = (skill / 'SKILL.md').read_text(encoding='utf-8')
+            for name in ('reconciliation', 'publication', 'agy-account-sync'):
+                path = f'references/{name}.md'
+                self.assertIn(f']({path})', entry)
+                self.assertTrue((skill / path).is_file(), str(skill / path))
 
     def test_fresh_orca_install_isolated_home(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -54,6 +65,25 @@ class EntrypointTests(unittest.TestCase):
 
 
 class OrcaRulesInstallTests(unittest.TestCase):
+    def test_skill_only_installs_references_without_touching_rules(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = pathlib.Path(directory)
+            env = dict(os.environ, CODEX_HOME=str(home / 'codex'), PI_CODING_AGENT_DIR=str(home / 'pi'),
+                       OMP_AGENT_DIR=str(home / 'omp'), CLAUDE_CONFIG_DIR=str(home / 'claude'),
+                       GEMINI_HOME=str(home / 'gemini'), ORCA_TEAM_HOME=str(home / 'orca'),
+                       CCB_HOME=str(home / 'ccb'), PYTHONUTF8='1')
+            result = subprocess.run([sys.executable, '-B', str(ROOT / 'scripts/install-config.py'),
+                                     '--target', 'orca', '--skill-only'],
+                                    env=env, capture_output=True, text=True, encoding='utf-8')
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            for name in ('codex', 'pi', 'omp', 'claude', 'gemini/config'):
+                skill = home / name / 'skills/agent-setting-sync'
+                self.assertTrue((skill / 'SKILL.md').is_file(), name)
+                self.assertTrue((skill / 'references/publication.md').is_file(), name)
+                self.assertFalse((home / name / 'AGENTS.md').exists())
+            self.assertFalse((home / 'orca').exists())
+            self.assertFalse((home / 'ccb').exists())
+
     def test_rules_install_preserves_native_content_and_unrelated_configuration(self):
         with tempfile.TemporaryDirectory() as directory:
             home = pathlib.Path(directory)

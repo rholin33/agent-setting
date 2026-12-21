@@ -8,7 +8,7 @@ import importlib.util
 import json
 import subprocess
 import sys
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -81,7 +81,7 @@ def portable_pi_settings(source: Path) -> bytes:
     for entry in extensions:
         if isinstance(entry, str):
             name = entry.removeprefix('-')
-            if Path(name).is_absolute() or PureWindowsPath(name).is_absolute():
+            if PurePosixPath(name).is_absolute() or PureWindowsPath(name).is_absolute():
                 continue
         portable.append(entry)
     if portable == extensions:

@@ -25,8 +25,9 @@ class OrcaSpTests(unittest.TestCase):
             self.assertTrue(sync.is_portable_path(Path('orca/roles/sp-master.md')))
             self.assertFalse(sync.is_portable_path(Path('orca/profiles/sp/profile.json')))
         roles = json.loads((ROOT / 'orca/sp-team.json').read_text())
-        self.assertEqual([role['name'] for role in roles], ['master', 'archi', 'designer'])
+        self.assertEqual([role['name'] for role in roles], ['master', 'archi', 'designer', 'reviewer'])
         self.assertEqual(roles[2]['modelSource'], 'omp-gemini-4-argon')
+        self.assertEqual(roles[3]['modelSource'], 'codex-local')
 
     def test_generated_launchers_do_not_enter_runtime_export(self):
         runtime = load('sp_runtime', ROOT / 'codex/hooks/orca_runtime.py')

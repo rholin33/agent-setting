@@ -19,5 +19,12 @@
     "model": "gemini-4-argon",
     "modelSource": "omp-gemini-4-argon",
     "role": "agentroles.frontend_engineer"
+  },
+  {
+    "name": "reviewer",
+    "agent": "codex",
+    "model": "default",
+    "modelSource": "codex-local",
+    "role": "agentroles.code_reviewer"
   }
 ]

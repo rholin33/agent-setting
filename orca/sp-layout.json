@@ -4,6 +4,7 @@
   "tabs": [
     { "title": "master", "agents": ["master"] },
     { "title": "archi", "agents": ["archi"] },
-    { "title": "designer", "agents": ["designer"] }
+    { "title": "designer", "agents": ["designer"] },
+    { "title": "reviewer", "agents": ["reviewer"] }
   ]
 }

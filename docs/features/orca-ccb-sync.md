@@ -121,6 +121,15 @@ but earlier successfully merged files can already have been applied.
 
 ## Unified Recovery Entry
 
+The sync skill keeps its target and pull instructions in `SKILL.md`. Conflict
+resolution, publication and macOS account switching load their references on
+demand. `python scripts/install-config.py --target orca --skill-only` installs
+the entry and references for Codex, Pi, OMP, Claude and AGY. It backs up changed
+files and leaves the pinned runtime and agent settings in place.
+
+Skill validation covers all provider packages. The Windows configuration suite
+uses a clean copy of the cached pinned source for the isolated fresh install.
+
 `orca-team` initializes/reconciles the current project; `status` inspects it;
 `history [ROLE]` shows fixed-role bindings and indexed task sessions; `restart ROLE` gracefully exits
 one idle provider and resumes its exact conversation in the existing pane.
