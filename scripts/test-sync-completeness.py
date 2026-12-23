@@ -17,7 +17,8 @@ class CompletenessTest(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix='sync-complete-')
         self.addCleanup(temporary.cleanup)
-        self.base = Path(temporary.name)
+        # macOS 的临时目录位于 /var 符号链接下，同步按设计跳过链接目录，因此先取真实路径。
+        self.base = Path(temporary.name).resolve()
         self.repo = self.base / 'repo'
         self.repo.mkdir()
         self.env = dict(os.environ, PYTHONUTF8='1',

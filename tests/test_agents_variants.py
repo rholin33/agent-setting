@@ -1,8 +1,12 @@
+import os
 import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+
+# macOS 的临时目录位于 /var 符号链接下，同步按设计拒绝链接目录，因此统一取真实路径。
+tempfile.tempdir = os.path.realpath(tempfile.gettempdir())
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location(

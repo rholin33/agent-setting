@@ -6,6 +6,9 @@ import os
 import tempfile
 import unittest
 
+# macOS 的临时目录位于 /var 符号链接下，同步按设计拒绝链接目录，因此统一取真实路径。
+tempfile.tempdir = os.path.realpath(tempfile.gettempdir())
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
