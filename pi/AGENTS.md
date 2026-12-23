@@ -14,6 +14,7 @@
 - 会话被屏蔽后，开新会话并通过交接文件续接；不打开、不转发、不引用被屏蔽会话的派发说明、日志和记录。需要重新派发时，按本节措辞新建任务，不复制旧任务说明。
 
 - 席位终端默认建在发起派发的当前 Orca worktree。原生受监督派发使用 `orca orchestration worker-start --worktree current`；单独创建终端时使用 `orca terminal create --worktree path:<当前工作树绝对路径>`。新增席位本身不需要新建 Git worktree。
+- 派发前核对目标席位的忙闲。席位正忙而新任务可以独立进行时，不排队等待：优先派给职责相符的空闲席位；没有就新增席位，启动并核对后单独派发，无需再次询问用户。依赖前一步结果或要改同一文件的任务仍按顺序执行；已派出的任务不改派、不重复派发。
 - 新增席位（含 `orca-sp add-seat`）默认使用本地 agy，不再使用 OMP；固定席位（master、archi、reviewer）按各自策略不变。新增后用 `orca-sp status` 核对该席位的 CLI，不是 agy 时先切换为 agy，再派发任务。
 - 仅在需要代码隔离时，才在 `<项目根>/.worktrees/<席位>` 创建或复用专用 Git worktree。创建时使用 `git worktree add <项目根>/.worktrees/<席位> -b wt/<席位>/<任务> <基线分支>`；席位终端仍归属发起方 worktree，在终端内切换到隔离目录执行任务。不要使用 `orca worktree create`，不要改动仓库的 Orca worktree 可见性设置。
 - 删除 worktree 会关闭其中全部终端。执行 `orca worktree rm` 或 `git worktree remove` 前，先用 `orca terminal list --json` 确认没有终端的 `worktreePath` 位于其中；承载 orca-team 席位的 worktree 不得删除。
@@ -54,11 +55,11 @@ Ask for confirmation before:
 
 本节适用于由 Orca 实际承载、且用户或已授权任务要求团队协作的会话；不因磁盘存在团队配置就自动启动代理。Orca 与下文 CCB 的管理判定相互独立：Orca 会话不需要 CCB 启动标记，也不得使用 CCB 命令管理 Orca 的任务、会话或进程。
 
-- 默认复用已配置的具名角色及其现有会话。先读取当前团队的 `team.json`、`layout.json`，通过 Orca 核实角色的会话绑定、存活与忙闲状态；不得只凭终端标题或历史 ID 推断可用性。
+- 已配置的具名角色空闲时，默认复用其现有会话；正忙时按上文派发约束新增席位单独派发。先读取当前团队的 `team.json`、`layout.json`，通过 Orca 核实角色的会话绑定、存活与忙闲状态；不得只凭终端标题或历史 ID 推断可用性。
 - 角色以当前团队配置及启动身份为准。对于 `ccb-team`，六组为 master（master、loader）、archi、coder（coder1、coder2）、designer、reviewer（reviewer、test）、simple；其他团队不得硬套这些名称或数量。
 - `ccb-team` 按职责派发：master 负责协调和宿主维护，loader 负责长驻服务启动、停止、重载与恢复，archi 负责架构，simple 负责明确的轻量修改，coder 负责其他非视觉实现，designer 负责前端与设计，reviewer 负责独立审查，test 负责独立验收。实现者可运行自己改动所需的回归检查；非 loader 不直接变更长驻服务。当前会话只遵循自身职责。
 - 需要 Task/Dispatch 跟踪不等于需要新增执行者。优先使用当前 Orca 文档支持的既有会话派发或复用方式；不得默认用通用 `worker-start --agent ... --model ...` 新开临时 worker，再仅靠任务标题或提示词冒充已有具名角色。不得绕过团队角色包、启动入口和模型配置。
-- 只有查明确有并行需求且现有席位被占用、确需隔离执行，或原会话已证实故障需要接替时，才考虑新增 worker。新增前向用户说明已核实的角色状态、不能复用的具体原因及新 worker 的范围；无法核实状态不能视为角色不可用。用户明确要求新增时按其授权执行，不重复索取已有授权。
+- 现有席位正忙且新任务可以独立进行时，直接新增席位单独派发，事后向用户说明新席位的名称和任务范围。确需隔离执行，或原会话已证实故障需要接替时，新增前向用户说明已核实的角色状态、不能复用的具体原因及新 worker 的范围。无法核实状态不能视为角色忙碌或不可用。用户明确要求新增时按其授权执行，不重复索取已有授权。
 - 如果当前 Orca 不支持所需的既有会话复用，先报告具体工具限制并选择文档支持的路径，不得静默退回到额外创建 worker。使用实际返回的 Task/Dispatch 与会话标识，不臆造绑定或完成权限。
 - 临时 worker 完成后的回收仅针对已结算且确认不承载运行服务的执行终端。既有团队角色、服务终端及承载 Docker 的终端不得作为临时 worker 清理。
 
