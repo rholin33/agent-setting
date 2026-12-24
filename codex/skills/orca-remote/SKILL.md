@@ -90,7 +90,8 @@ OMP 流程：
 按手册检查现状，任何检查失败都先定位原因，不先重启：
 
 - **版本/能力**：本机原生 Codex 客户端、远端既有 Codex launcher、Orca 与 Python；核对客户端 `--remote` / `--remote-auth-token-env`、远端 `app-server` capability-token 鉴权，以及桥接器依赖的限制开关。已完成部署的 Codex 版本为 `0.162.1`，这是历史基线，不是“任何同版本都已健康”的证明。不要自动升级、重新登录、修改全局 Codex 配置。
-- **网络/主机**：Tailscale 在线、选定 environment 对应的主机与 peer 地址一致、双向所需端口可达；本机 forwarder 仅 loopback、远端 app-server 仅指定 tailnet 地址、MCP 仅指定本机 tailnet 地址。公网 Funnel 或开放监听不是修复方法。
+- **主机配置**：选定 environment 对应的主机与配置中的 peer 地址一致；本机 forwarder 仅 loopback、远端 app-server 仅指定 tailnet 地址、MCP 仅指定本机 tailnet 地址。公网 Funnel 或开放监听不是修复方法。
+- **网络边界**：Tailscale、代理与节点、DNS、路由、防火墙、端口连通和内网访问涉及用户的内网安全边界，一律由 `deploy` 席位核对和处理。其他执行者不探测、不修复、不提方案、不作决策；遇到超时或不可达时停止，把时间、受影响角色和报错原文转交 `deploy`，待其报告恢复后再继续。
 - **绑定/身份**：从 `remote-master/runtime/session-bindings.json` 提取非秘密字段，结合 Orca 实时终端、进程和监听信息交叉核对。必须同时匹配 role、provider=codex、environment/远端主机、规范 worktree、本地工具 root、远端中性 control directory、各端口、配置归属、终端及 native session。终端标题或“端口有响应”均不足以证明匹配。
 - **权限/健康**：核对 MCP 健康/工具能力、允许的 peer、`code_write_enabled` 与该角色的授权范围；核对原生连接与远端模型证据。读取 runtime 配置时只提取必要非秘密字段，禁止输出整个 JSON、token、请求 Authorization 或带凭据命令。进程诊断也不得打印可能含密钥的完整环境/参数。
 
@@ -99,7 +100,7 @@ OMP 流程：
 | 现状 | 动作 |
 | --- | --- |
 | 唯一匹配且健康 | 复用既有 TUI，不创建/重启；默认完成上下文交接后聚焦，--no-handoff 才只聚焦；不重跑历史写入验收 |
-| 绑定存在但离线/故障 | 保留配置和历史，只读检查网络、终端、进程、端口、鉴权及 MCP；不能把“离线”当作允许重建 |
+| 绑定存在但离线/故障 | 保留配置和历史，只读检查终端、进程、本机监听、鉴权及 MCP；网络问题转交 `deploy`；不能把“离线”当作允许重建 |
 | 同范围出现多个候选/归属冲突 | 不任意挑选或杀进程；先核对证据，仍有歧义时只问一个关键问题 |
 | 无实例且能证明无未完成启动/隐藏运行实例 | 按下一节和手册建立独立实例 |
 | 状态查询失败/不完整 | 报告无法证明复用或创建安全；不能把查询失败解释为实例不存在 |

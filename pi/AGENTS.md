@@ -16,6 +16,7 @@
 - 席位终端默认建在发起派发的当前 Orca worktree。原生受监督派发使用 `orca orchestration worker-start --worktree current`；单独创建终端时使用 `orca terminal create --worktree path:<当前工作树绝对路径>`。新增席位本身不需要新建 Git worktree。
 - 派发前核对目标席位的忙闲。席位正忙而新任务可以独立进行时，不排队等待：优先派给职责相符的空闲席位；没有就新增席位，启动并核对后单独派发，无需再次询问用户。依赖前一步结果或要改同一文件的任务仍按顺序执行；已派出的任务不改派、不重复派发。
 - 新增席位（含 `orca-sp add-seat`）默认使用本地 agy，不再使用 OMP；固定席位（master、archi、reviewer）按各自策略不变。新增后用 `orca-sp status` 核对该席位的 CLI，不是 agy 时先切换为 agy，再派发任务。
+- 网络问题边界：网络涉及用户的内网安全边界。凡是代理与节点、Tailscale、DNS、路由、防火墙、端口连通、内网访问等网络问题，一律委派 `deploy` 席位处理。协调者（master 及任何派发方）不排查、不修复、不提方案、不参与决策，只把观察到的现象（时间、受影响的席位或任务、报错原文）转交 `deploy`；配置变更与取舍由 `deploy` 直接向用户确认，协调者不代为选择或批准。协调者验收时只核对 `deploy` 的报告和业务任务是否恢复。其他席位遇到网络问题同样停下并转交 `deploy`。联系不上 `deploy` 时只告知用户，由用户在 `deploy` 窗口处理，不自行探测或绕行。
 - 仅在需要代码隔离时，才在 `<项目根>/.worktrees/<席位>` 创建或复用专用 Git worktree。创建时使用 `git worktree add <项目根>/.worktrees/<席位> -b wt/<席位>/<任务> <基线分支>`；席位终端仍归属发起方 worktree，在终端内切换到隔离目录执行任务。不要使用 `orca worktree create`，不要改动仓库的 Orca worktree 可见性设置。
 - 删除 worktree 会关闭其中全部终端。执行 `orca worktree rm` 或 `git worktree remove` 前，先用 `orca terminal list --json` 确认没有终端的 `worktreePath` 位于其中；承载 orca-team 席位的 worktree 不得删除。
 - 不关闭、不重建 orca-team 席位。席位是否存在以 `orca-sp status`（或 `orca-team status`）和 `orca terminal list` 为准；Orca 侧栏的智能体列表不显示 OMP 席位，不能据此判断席位丢失。

@@ -159,7 +159,7 @@ codex features list
 
 核对 CLI 帮助确有 `--remote`、`--remote-auth-token-env`、`--ws-auth`、`--ws-token-sha256`；不能用“版本数字看起来足够新”代替参数能力核对。不要输出 shell 函数正文或整份 provider 配置来诊断，它们可能含秘密。
 
-## 4. 配对与 Tailscale 排障
+## 4. 配对与连接分层
 
 ### 4.1 先保证主机路由正确
 
@@ -196,7 +196,9 @@ env -u ORCA_ENVIRONMENT -u ORCA_PAIRING_CODE orca terminal list --environment "$
 
 已有桌面 Orca 不需要再起 `orca serve`。只有明确采用 headless 模式且确认没有重复 runtime 时才按官方文档管理；不要为“修连接”另开一套服务器。
 
-### 4.3 分层检查网络
+### 4.3 网络检查（仅限 `deploy` 席位）
+
+网络涉及用户的内网安全边界。以下命令和判断只由 `deploy` 席位执行，配置变更由 `deploy` 直接向用户确认。其他执行者遇到超时或不可达时停止，把时间、受影响角色和报错原文转交 `deploy`，不探测、不修复、不提方案、不作决策。
 
 ```sh
 tailscale status
@@ -213,7 +215,7 @@ TAILSCALE_BE_CLI=1 /Applications/Tailscale.app/Contents/MacOS/Tailscale status
 
 检查实际已安装位置；不因 PATH 缺项就安装第二个 Tailscale。`tailscale ping` 使用 DERP 中继也可能正常，直连不是唯一成功条件。确认设备在线、地址正确、ACL/grants、macOS 防火墙和双方睡眠状态。
 
-继续分层区分：
+`deploy` 确认网络正常后，再分层区分：
 
 - Tailscale 可达 ≠ Orca 已授权配对。
 - Orca 可达 ≠ Codex app-server 已监听。
@@ -451,7 +453,7 @@ env -u ORCA_ENVIRONMENT -u ORCA_PAIRING_CODE orca terminal create \
 
 ### 10.1 连接与鉴权
 
-1. 本机/远端 Orca 状态、Tailscale 路由和目标终端身份正确。
+1. 本机/远端 Orca 状态和目标终端身份正确；Tailscale 路由以 `deploy` 的核对结果为准。
 2. MCP `/health` 必须由允许的来源携带 MCP Bearer 请求，返回 `mode=local, ready=true`；未授权 bridge 返回 403，而不是 app-server 的 401。
 3. app-server `/healthz` 或 `/readyz` 的 200 只证明 HTTP 健康，不能证明会话鉴权成功。
 4. 向直连 tailnet app-server 及 loopback 转发分别做 WebSocket 握手：无/错误凭据应拒绝；有效 capability token 应返回 101。
@@ -522,8 +524,8 @@ Orca 支持对**单一实时 handle**执行 `terminal close --terminal <handle>`
 | 现象 | 最先核对 | 正确处理 / 禁止动作 |
 | --- | --- | --- |
 | 本机路径在远端提示不存在 | 是否继承 ORCA_ENVIRONMENT/ORCA_PAIRING_CODE | 本机命令清路由变量，远端显式 environment；不复制本机仓库去“补路径” |
-| Orca 显示 Disconnected | 在线/休眠、tailnet、pairing grant、连接地址 | 修正真实前提；不因一次超时重复配对或另起 serve |
-| TCP 能连但 TUI 无法进入 | HTTP Upgrade 401/101、客户端 token-env、proxy | 分别检查握手；不把 nc/TCP 成功当 app-server 可用 |
+| Orca 显示 Disconnected | pairing grant、连接地址是否与已保存配置一致 | 在线状态与 tailnet 问题转交 `deploy`；不因一次超时重复配对或另起 serve |
+| TCP 能连但 TUI 无法进入 | HTTP Upgrade 401/101、客户端 token-env | 分别检查握手，代理问题转交 `deploy`；不把 nc/TCP 成功当 app-server 可用 |
 | 非 loopback 明文 WS Bearer 被拒 | client url 是否错指 tailnet | 使用 loopback 转发或经审核 TLS，不关闭认证 |
 | 无凭据也能连入原生会话 | server 是否缺 ws-auth | 视为鉴权错误，停止暴露该精确实例并修复；健康接口 200 不算此现象 |
 | MCP 403 | peer/bind、Origin、MCP token 是否属于本实例 | 核对地址和独立 token；不扩大允许来源或打印 token |

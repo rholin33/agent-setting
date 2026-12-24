@@ -48,7 +48,8 @@ orca-team repair ROLE --project PATH
 
 `orca-team repair` 当前没有 Codex/Claude 自动诊断适配，不能把它用于这两个目标。先区分以下情况：
 
-- 认证、限流/额度、代理连接、服务端拒绝、上下文超限：按实际原因排查；重启不构成修复，不切模型或复制凭据掩盖异常。
+- 代理与节点、出口地区受限、连接超时、主机不可达等网络问题：记录现象和报错原文，转交 `deploy` 席位，不自行排查或更改网络配置。
+- 认证、限流/额度、服务端拒绝、上下文超限：按实际原因排查；重启不构成修复，不切模型或复制凭据掩盖异常。
 - 等待用户输入/审批、当前任务正常执行、Orca 标题滞后：先核对真实状态，不当成卡死。
 - 绑定错位、原会话不可用、远端交接未完成：保留现场，报告具体阻塞，不新建会话替代。
 - 已证实进程/工具运行状态异常，且原会话和原窗格可验证：备份 state 与 transcript，复用管理包的精确单角色恢复路径。
@@ -65,11 +66,15 @@ await restartRole({ home, project, role, forceExit: true, cli: orca, snapshot })
 
 ### 远端 Claude 工作区 MCP：Connection refused
 
-当 workspace_info 与 list_roles 同时报 Connection refused，先查共同传输，不重启业务前后端或健康角色。用户说“orca-repair”时可按本技能处理此故障；实际技能入口名仍为 orca-agent-repair。
+当 workspace_info 与 list_roles 同时报 Connection refused，先查桥接服务进程，不重启业务前后端或健康角色。
 
-1. 分开验证 Orca 主控制面、Tailnet 与专用工作区桥接。固定同一 Orca 可执行文件，执行 status、worktree current，以及 status --environment 已登记远端；单向可达不代表反向 MCP 可达。environment list 是本机配置，不使用 --environment 试图读取另一台机器的登记。
+网络边界：本节只处理桥接服务进程、配置归属、鉴权和绑定。Tailscale、代理、DNS、路由、防火墙和端口连通属于网络问题，涉及用户的内网安全边界，一律转交 `deploy` 席位；其他执行者不探测、不修复、不提方案、不作决策。桥接进程正常监听而另一端仍超时或不可达时，停止并转交。
+
+用户说“orca-repair”时可按本技能处理此故障；实际技能入口名仍为 orca-agent-repair。
+
+1. 分开验证 Orca 主控制面与专用工作区桥接。固定同一 Orca 可执行文件，执行 status、worktree current，以及 status --environment 已登记远端；单向可达不代表反向 MCP 可达。environment list 是本机配置，不使用 --environment 试图读取另一台机器的登记。
 2. 在远端读取该角色实际加载的 mcp.json，并跟随 stdio mcp_cache_proxy 的 --upstream 到 upstream-mcp.json；只输出去掉查询参数的 scheme/host/port/path，不输出 Authorization、token 或完整配置。以实际上游为准，不把 Orca 主端口、业务 API 端口、另一个 profile 的待交接桥接混为一谈。
-3. 从实际远端对上游 host:port 作有界 TCP 连接；在本机核同端口监听、真实进程命令及所属配置。ECONNREFUSED + 无监听/无原桥接进程可判为桥接未运行；超时、HTTP403、工具返回 stale handle 是不同故障，分别查路由/鉴权/绑定。旧日志不证明本次退出原因，pid 文件也不证明进程存活。
+3. 以工具已返回的报错为准，不另做跨机连通探测；在桥接所在主机核对配置端口的监听、真实进程命令及所属配置。ECONNREFUSED + 无监听/无原桥接进程可判为桥接未运行；HTTP403 查鉴权，工具返回 stale handle 查绑定，超时或不可达转交 `deploy`。旧日志不证明本次退出原因，pid 文件也不证明进程存活。
 4. 查找并脱敏核对原 workspace.json 的 root/role/bind/peer/port/orca，必须与实际远端上游和项目一致。旧 projects 与 profiles 下同项目可能有不同端口的 pending handoff，不能凭目录新旧选择。先检查 task-routes 及原账本；bridge 启动会创建 router 并 reconcile，若可能恢复未结算任务或派发历史步骤，先明确授权边界，不清账本、不伪造结算、不改 owner 来强行启动。
 5. 仅在用户已授权恢复、精确原配置匹配且任务重放风险已排除时，由当前运行规则允许的宿主维护者恢复缺失服务。使用已安装解释器执行受维护的 remote-master/bridge.py local --config 原workspace.json；优先包内已支持的恢复入口，否则在 Orca 管理的持久服务终端启动并记录终端、PID、日志。先读终端确认是空闲shell且没有待提交输入；健康实例不重复启动，端口被其他进程占用则停止并报告。保留原 token、peer 限制、bind、权限、会话与配置；不新建配对、不扩大到 0.0.0.0、不开放 Orca 主控制端口、不顺带部署或重启应用。
 6. 验收必须从实际远端使用原认证，依次读取 /health 并执行 /mcp 的 tools/call workspace_info、list_roles。检查 HTTP/JSON-RPC/工具 isError、项目根路径、目标角色与真实当前 handles；两项都成功才称查询恢复。凭据仅内存使用。/health 的 router 状态另行记录，查询成功不等于任务派发可用；不要用业务 task_submit 验证。
