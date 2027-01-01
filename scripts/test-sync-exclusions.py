@@ -14,6 +14,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 SETTINGS = '{"packages": [], "theme": "dark"}\n'
 EXCLUDED_SKILL = Path("skills/cad-fill-dimension-report/SKILL.md")
+LEGACY_SKILL = Path("skills/.legacy-primary-runtime-slides-test/SKILL.md")
 AGENT_SETTINGS = Path("agents/master/provider-state/pi/home/settings.json")
 
 
@@ -41,6 +42,7 @@ class SyncExclusionsTest(unittest.TestCase):
             self.write(home / "AGENTS.md", "# Local instructions\n")
             self.write(home / "skills/keep/SKILL.md", "# Portable skill\n")
             self.write(home / EXCLUDED_SKILL, "# Local-only skill\n")
+            self.write(home / LEGACY_SKILL, "# Local legacy backup skill\n")
         for directory in (self.codex / "hooks", self.codex / "rules", self.repo / "ccb", self.repo / "pi/bin"):
             directory.mkdir(parents=True, exist_ok=True)
         self.write(self.pi / "settings.json", SETTINGS)
@@ -81,6 +83,7 @@ class SyncExclusionsTest(unittest.TestCase):
     def assert_local_files_preserved(self):
         for home in (self.codex, self.pi):
             self.assertEqual((home / EXCLUDED_SKILL).read_text(), "# Local-only skill\n")
+            self.assertEqual((home / LEGACY_SKILL).read_text(), "# Local legacy backup skill\n")
         self.assertEqual(
             (self.project / ".ccb" / AGENT_SETTINGS).read_text(), "local runtime settings\n"
         )
@@ -123,6 +126,7 @@ class SyncExclusionsTest(unittest.TestCase):
             self.export()
             for directory in ("codex", "pi"):
                 self.assertFalse((self.repo / directory / EXCLUDED_SKILL).exists())
+                self.assertFalse((self.repo / directory / LEGACY_SKILL).exists())
                 self.assertTrue((self.repo / directory / "skills/keep/SKILL.md").exists())
             self.assertFalse((self.repo / "pi/projects").exists())
             self.assert_local_files_preserved()
@@ -135,6 +139,8 @@ class SyncExclusionsTest(unittest.TestCase):
         self.run_command(
             "git", "check-ignore", "codex/skills/cad-fill-dimension-report/SKILL.md",
             "pi/skills/cad-fill-dimension-report/SKILL.md",
+            "codex/skills/.legacy-primary-runtime-slides-test/SKILL.md",
+            "pi/skills/.legacy-primary-runtime-slides-test/SKILL.md",
             "pi/projects/sample/agents/master/provider-state/pi/home/settings.json",
         )
 
@@ -144,6 +150,7 @@ class SyncExclusionsTest(unittest.TestCase):
         self.export()
         for directory in ("codex", "pi"):
             self.write(self.repo / directory / EXCLUDED_SKILL, "# Must not restore\n")
+            self.write(self.repo / directory / LEGACY_SKILL, "# Must not restore legacy\n")
         self.write(self.repo / "pi/projects/sample" / AGENT_SETTINGS, "not portable JSON\n")
         self.run_command("git", "add", "-f", "--", "codex", "pi", "ccb")
         hook = self.load_hook()
@@ -161,7 +168,7 @@ class SyncExclusionsTest(unittest.TestCase):
                 self.assertEqual((self.project / "pi/settings.json").read_text(), SETTINGS)
                 self.assert_local_files_preserved()
         managed = [str(path.relative_to(self.repo)) for path in hook["get_managed_remote_files"]()]
-        self.assertFalse(any("cad-fill-dimension-report" in path or "/agents/" in path for path in managed))
+        self.assertFalse(any("cad-fill-dimension-report" in path or "/.legacy-" in path or "/agents/" in path for path in managed))
 
 
 if __name__ == "__main__":

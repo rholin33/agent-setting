@@ -27,6 +27,10 @@ pi/projects/**/agents/
 codex/skills/cad-fill-dimension-report/
 pi/skills/cad-fill-dimension-report/
 
+# Local legacy runtime skill backup directories are never portable exports.
+codex/skills/.legacy-*/
+pi/skills/.legacy-*/
+
 # Local editor and OS metadata.
 .idea/
 .vscode/

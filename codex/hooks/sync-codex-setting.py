@@ -372,6 +372,9 @@ def is_portable_path(relative_path: Path) -> bool:
         return False
     if parts[:3] in {("codex", "skills", "cad-fill-dimension-report"), ("pi", "skills", "cad-fill-dimension-report"), ("agy", "skills", "cad-fill-dimension-report")}:
         return False
+    # 历史运行态迁移残留（如 .legacy-primary-runtime-*）属于本机备份目录，不能同步或推送到远端。
+    if parts[:2] in {("codex", "skills"), ("pi", "skills"), ("agy", "skills"), ("claude", "skills")} and len(parts) > 2 and parts[2].startswith(".legacy-"):
+        return False
     if parts[:2] == ("pi", "projects") and not is_project_pi_settings_path(relative_path):
         return False
     # synced/ 是 claude.ai 账号同步的技能，.trash 等隐藏目录是 Claude Code 自身的管理数据，都不能跨机器复制。

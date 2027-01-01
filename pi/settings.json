@@ -9,10 +9,7 @@
   "skills": [
     "skills"
   ],
-  "modelThinkingLevels": {
-    "local/deepseek-v4.1-flash": "medium"
-  },
-  "lastChangelogVersion": "1.1.0",
+  "lastChangelogVersion": "1.9.0",
   "extensions": [
     "-builtin:mcp"
   ],
@@ -20,5 +17,9 @@
   "defaultThinkingLevel": "xhigh",
   "compaction": {
     "enabled": true
+  },
+  "extensionChangelogVersions": {
+    "{\"source\":\"npm:pi-tool-display\",\"scope\":\"user\"}": "0.5.0",
+    "{\"source\":\"npm:pi-mcp-adapter@2.33.0\",\"scope\":\"user\"}": "2.33.0"
   }
 }

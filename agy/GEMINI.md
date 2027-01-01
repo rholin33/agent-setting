@@ -99,6 +99,10 @@
 - 任务结束前核对本轮产物清单，清理可回收内容，只保留交付物及最少必要证据。确需保留诊断文件时明确说明用途和路径；清理失败或仍有占用时如实报告残留，不能声称已清理。长时间等待用户期间，在安全检查点回收已不再使用的临时内容。
 - .gitignore 仅防止误提交，不能代替实际清理。新增持久缓存须定义复用方式、容量或数量上限及回收策略，避免每次运行无上限新增目录；回收仍遵守上述归属与授权边界。
 
+## 默认工作目录
+
+- 本机新建或查找代码项目时，默认根目录为 `/Users/rholin/code`（不再默认建到 `/Users/binxie/Code`），除非用户明确指定其他路径。
+
 ## External Rules (Shared from ~/.codex)
 
 - `~/.codex/rules/bd-dxg-code-style.md`: apply when it matches the active project and does not conflict with repository-local conventions (prefer project-local `GEMINI.md` / `AGENTS.md` / `.agents/rules/` over global rules).
